@@ -11,14 +11,6 @@ RoughnessMode = {
 }
 
 
-def make_two_sided(ctx, bsdf):
-    if ctx.force_two_sided:
-        ctx.info(f"  Wrapping '{bsdf['type']}' material in a 'two sided' adapter.")
-        return {"type": "two sided", "both sides": bsdf}
-    else:
-        return bsdf
-
-
 def convert_diffuse_material(ctx, node):
     """
     Python API: https://docs.blender.org/api/latest/bpy.types.ShaderNodeBsdfDiffuse.html
@@ -29,7 +21,7 @@ def convert_diffuse_material(ctx, node):
         "color": textures.convert_texture_node(ctx, node.inputs["Color"]),
         "roughness": textures.convert_texture_node(ctx, node.inputs["Roughness"]),
     }
-    return make_two_sided(ctx, params)
+    return params
 
 
 def convert_glossy_material(ctx, node):
@@ -128,7 +120,7 @@ def convert_glossy_material(ctx, node):
             }
         )
 
-    return make_two_sided(ctx, params)
+    return params
 
 
 def convert_glass_material(ctx, node):

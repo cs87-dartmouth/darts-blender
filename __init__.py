@@ -201,11 +201,6 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
         ),
         default="rough conductor",
     )  # type: ignore
-    force_two_sided: BoolProperty(
-        name="Force two-sided materials",
-        description="Wraps all opaque materials in a 'two sided' adapter. Otherwise the back side of opaque materials will be black in Darts by default",
-        default=True,
-    )  # type: ignore
     use_normal_maps: BoolProperty(
         name="Use normal maps",
         description="Wraps the Darts material in a 'normal map' adapter if the Blender material has a normal map",
@@ -449,7 +444,6 @@ class DARTS_PT_export_materials(bpy.types.Panel):
         sublayout.enabled = operator.material_mode == "CONVERT"
         sublayout.prop(operator, "use_normal_maps")
         sublayout.prop(operator, "use_bump_maps")
-        sublayout.prop(operator, "force_two_sided")
         sublayout.prop(operator, "glossy_mode")
 
 

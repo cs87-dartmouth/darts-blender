@@ -50,7 +50,6 @@ class SceneWriter:
         glossy_mode,
         use_normal_maps,
         use_bump_maps,
-        force_two_sided,
         enable_background,
         enable_blackbody,
         enable_brick,
@@ -93,7 +92,6 @@ class SceneWriter:
         self.write_texture_files = write_texture_files
         self.use_normal_maps = use_normal_maps
         self.use_bump_maps = use_bump_maps
-        self.force_two_sided = force_two_sided
         self.glossy_mode = glossy_mode
 
         self.enable_background = enable_background

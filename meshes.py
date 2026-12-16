@@ -53,7 +53,6 @@ def write_obj(ctx, obj_name):
         "name": obj_name,
         "filename": f"meshes/{obj_name}.obj",
         "material": "default",
-        "vertex colorspace": "srgb",
     }
 
     ctx.already_exported[obj_id] = obj_params

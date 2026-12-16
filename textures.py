@@ -30,20 +30,28 @@ def needs_conversion(image):
     return not is_raw(image) and (image.is_float or image.colorspace_settings.name != "sRGB")
 
 
+def source_path(image):
+    """Returns the absolute path of the image's file."""
+    return bpy.path.abspath(image.filepath, library=image.library)
+
+
+def can_copy(image):
+    """Returns True if the image's packed data or file holds its current pixels."""
+    return not image.is_dirty and (image.packed_file is not None or os.path.isfile(source_path(image)))
+
+
 def save_image(image, file_format, path, to_linear):
     """
     Writes the image to path in file_format, without modifying the image. If to_linear is True, converts the image
     to the linear Rec.709 color space first.
     """
-    if not to_linear and file_format == image.file_format and not image.is_dirty:
+    if not to_linear and file_format == image.file_format and can_copy(image):
         if image.packed_file is not None:
             with open(path, "wb") as f:
                 f.write(image.packed_file.data)
-            return
-        source = bpy.path.abspath(image.filepath, library=image.library)
-        if os.path.isfile(source):
-            shutil.copyfile(source, path)
-            return
+        else:
+            shutil.copyfile(source_path(image), path)
+        return
 
     width, height = image.size
     if width * height == 0:
@@ -100,10 +108,14 @@ def export_image(ctx, image):
         "TARGA_RAW": ".tga",
     }
 
+    # a float image that we write from its pixels keeps its precision only in a float format
+    float_formats = ("HDR", "OPEN_EXR", "OPEN_EXR_MULTILAYER")
     convert = needs_conversion(image)
     if convert:
         file_format = "OPEN_EXR"
-    elif image.file_format in texture_exts:
+    elif image.file_format in texture_exts and (
+        can_copy(image) or not image.is_float or image.file_format in float_formats
+    ):
         file_format = image.file_format
     else:
         file_format = "OPEN_EXR" if image.is_float else "PNG"
@@ -322,6 +334,11 @@ def convert_noise_texture_node(ctx, out_socket):
         return ctx.color(0.5)
 
     node = out_socket.node
+    if node.noise_type != "FBM":
+        ctx.report(
+            {"WARNING"},
+            f"{node.name}: Darts only supports fBM noise. Exporting the {node.noise_type} noise type as fBM.",
+        )
     dimensions = {"1D": 1, "2D": 2, "3D": 3, "4D": 4}
     dims = dimensions[node.noise_dimensions]
     params = {
@@ -368,38 +385,6 @@ def convert_voronoi_texture_node(ctx, out_socket):
 
     if params["feature"] == "smooth f1":
         params["smoothness"] = convert_texture_node(ctx, node.inputs["Smoothness"])
-
-    if dims == 1 or dims == 4:
-        params["w"] = convert_texture_node(ctx, node.inputs["W"])
-
-    if dims != 1 and node.inputs["Vector"].is_linked:
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
-
-    return params
-
-
-def convert_musgrave_texture_node(ctx, out_socket):
-    """
-    Python API: https://docs.blender.org/api/latest/bpy.types.ShaderNodeTexMusgrave.html
-    User docs: https://docs.blender.org/manual/en/latest/render/shader_nodes/textures/musgrave.html
-    """
-    if not ctx.enable_musgrave:
-        return ctx.color(0.5)
-
-    node = out_socket.node
-    dimensions = {"1D": 1, "2D": 2, "3D": 3, "4D": 4}
-    dims = dimensions[node.noise_dimensions]
-    params = {
-        "type": "musgrave",
-        "fractal type": node.musgrave_type.lower().replace("_", " "),
-        "scale": convert_texture_node(ctx, node.inputs["Scale"]),
-        "detail": convert_texture_node(ctx, node.inputs["Detail"]),
-        "dimension": convert_texture_node(ctx, node.inputs["Dimension"]),
-        "lacunarity": convert_texture_node(ctx, node.inputs["Lacunarity"]),
-        "offset": convert_texture_node(ctx, node.inputs["Offset"]),
-        "gain": convert_texture_node(ctx, node.inputs["Gain"]),
-        "dimensions": dims,
-    }
 
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
@@ -609,7 +594,8 @@ def convert_mapping_node(ctx, out_socket):
     User docs: https://docs.blender.org/manual/en/latest/render/shader_nodes/vector/mapping.html
     """
     if not ctx.enable_mapping:
-        return None
+        # skip the node, as if its input were connected to its output
+        return convert_texture_node(ctx, out_socket.node.inputs["Vector"])
 
     node = out_socket.node
 
@@ -765,6 +751,23 @@ def convert_math_node(ctx, out_socket):
     return params
 
 
+def scale_texture(params, factor):
+    """
+    Returns the converted texture params multiplied by factor.
+    """
+    if factor == 1.0:
+        return params
+    if isinstance(params, (int, float)):
+        return params * factor
+    if isinstance(params, list):
+        return [x * factor for x in params]
+    if params.get("type") in ["image", "envmap"]:
+        params["strength"] = params.get("strength", 1.0) * factor
+        return params
+    # a multiply blend with factor 1 scales any other texture
+    return {"type": "mix", "blend type": "multiply", "factor": 1.0, "a": params, "b": factor}
+
+
 def convert_texture_node(ctx, socket):
     texture_converters = {
         "ShaderNodeBlackbody": convert_blackbody_node,
@@ -780,7 +783,6 @@ def convert_texture_node(ctx, socket):
         "ShaderNodeLayerWeight": convert_layer_weight_node,
         "ShaderNodeMixRGB": convert_mix_rgb_node,
         "ShaderNodeMix": convert_mix_node,
-        "ShaderNodeTexMusgrave": convert_musgrave_texture_node,
         "ShaderNodeTexNoise": convert_noise_texture_node,
         "ShaderNodeRGB": convert_rgb_node,
         "ShaderNodeTexVoronoi": convert_voronoi_texture_node,
@@ -818,46 +820,23 @@ def convert_texture_node(ctx, socket):
     return params
 
 
-def convert_background(ctx):
+def convert_background(ctx, surface_node):
     """
-    convert environment lighting. Constant emitter and envmaps are supported
+    Converts the Background or Emission node connected to the world output. Constant colors and environment maps are
+    supported.
     """
-
-    try:
-        surface_node = ctx.get_world_input("Surface")
-        if surface_node is not None:
-
-            if "Strength" not in surface_node.inputs:
-                raise NotImplementedError(
-                    "Expecting a material with a 'Strength' parameter for a background"
-                )
-
-            if surface_node.inputs["Strength"].is_linked:
-                raise NotImplementedError(
-                    "Only default emitter 'Strength' value is supported"
-                )
-
-            strength = surface_node.inputs["Strength"].default_value
-            if strength == 0:  # Don't add an emitter if it emits nothing
-                ctx.info("Ignoring envmap with zero strength.")
-                return 0
-
-            if surface_node.bl_idname in ["ShaderNodeBackground", "ShaderNodeEmission"]:
-                return {
-                    "type": "background",
-                    "color": convert_texture_node(ctx, surface_node.inputs["Color"]),
-                }
-            else:
-                raise NotImplementedError(
-                    f"Only Background and Emission nodes are supported as final nodes for background export, got '{surface_node.name}'"
-                )
-        else:
-            # Single color field for emission, no nodes
-            return ctx.color(ctx.context.scene.world.color)
-
-    except NotImplementedError as err:
-        ctx.report(
-            {"WARNING"},
-            f"Error while converting background: {err.args[0]}. Using default.",
+    if surface_node.bl_idname not in ["ShaderNodeBackground", "ShaderNodeEmission"]:
+        raise NotImplementedError(
+            f"Only Background and Emission nodes are supported as final nodes for background export, got '{surface_node.name}'"
         )
-        return 5
+
+    if surface_node.inputs["Strength"].is_linked:
+        raise NotImplementedError("Only default emitter 'Strength' value is supported")
+
+    strength = surface_node.inputs["Strength"].default_value
+    if strength == 0:  # Don't add an emitter if it emits nothing
+        ctx.info("Ignoring envmap with zero strength.")
+        return 0
+
+    color = scale_texture(convert_texture_node(ctx, surface_node.inputs["Color"]), strength)
+    return {"type": "background", "color": color}

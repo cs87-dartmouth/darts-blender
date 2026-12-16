@@ -49,7 +49,6 @@ class SceneWriter:
         enable_layer_weight,
         enable_mapping,
         enable_math,
-        enable_musgrave,
         enable_mix_rgb,
         enable_mix_node,
         enable_noise,
@@ -93,7 +92,6 @@ class SceneWriter:
         self.enable_mix_rgb = enable_mix_rgb
         self.enable_mix_node = enable_mix_node
         self.enable_noise = enable_noise
-        self.enable_musgrave = enable_musgrave
         self.enable_voronoi = enable_voronoi
         self.enable_checker = enable_checker
         self.enable_brick = enable_brick
@@ -207,6 +205,35 @@ class SceneWriter:
 
         return self.follow_link(output_node.inputs[socket_name]).links[0].from_node
 
+    def convert_background(self):
+        """
+        Returns the Darts background that matches what Cycles renders for the world, or None for a black background,
+        which is the Darts default.
+        """
+        world = self.context.scene.world
+        if world is None:
+            return None
+
+        if (
+            not self.enable_background
+            or not materials.uses_nodes(world)
+            or world.node_tree is None
+        ):
+            return self.color(world.color)
+
+        surface_node = self.get_world_input("Surface")
+        if surface_node is None:
+            return None
+
+        try:
+            return textures.convert_background(self, surface_node)
+        except NotImplementedError as err:
+            self.report(
+                {"WARNING"},
+                f"Error while converting background: {err.args[0]}. Using the world's viewport color instead.",
+            )
+            return self.color(world.color)
+
     def make_misc(self):
         """Adds default values to make the scene complete"""
 
@@ -220,10 +247,9 @@ class SceneWriter:
         if self.integrator != "none":
             params["integrator"] = {"type": self.integrator}
 
-        if self.enable_background:
-            params["background"] = textures.convert_background(self)
-        else:
-            params["background"] = 5
+        background = self.convert_background()
+        if background is not None:
+            params["background"] = background
 
         params["accelerator"] = {"type": "bbh"}
 

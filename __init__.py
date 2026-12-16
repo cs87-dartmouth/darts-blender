@@ -231,7 +231,7 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
     # Texture-related settings
     enable_background: BoolProperty(
         name="Background",
-        description="Export background color (constant or envmap). When disabled, Darts' background is set to a fixed 5",
+        description="Export background color (constant or envmap). When disabled, the background is the world's viewport color",
         default=True,
     )  # type: ignore
     write_texture_files: BoolProperty(
@@ -302,11 +302,6 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
     enable_mix_node: BoolProperty(
         name="Mix",
         description="Convert Blender Mix converter node to a Darts 'mix' texture",
-        default=True,
-    )  # type: ignore
-    enable_musgrave: BoolProperty(
-        name="Musgrave",
-        description="Convert Blender Musgrave texture node to a Darts 'musgrave' texture. When disabled, Musgrave textures are converted to a fixed 0.5",
         default=True,
     )  # type: ignore
     enable_noise: BoolProperty(
@@ -502,7 +497,6 @@ class DARTS_PT_export_textures(bpy.types.Panel):
         sublayout.prop(operator, "enable_math")
         sublayout.prop(operator, "enable_mix_rgb")
         sublayout.prop(operator, "enable_mix_node")
-        sublayout.prop(operator, "enable_musgrave")
         sublayout.prop(operator, "enable_noise")
         sublayout.prop(operator, "enable_separate")
         sublayout.prop(operator, "enable_voronoi")

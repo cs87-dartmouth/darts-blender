@@ -166,15 +166,13 @@ def convert_emission_material(ctx, node):
     """
     if node.inputs["Strength"].is_linked:
         raise NotImplementedError("Only default emitter strength value is supported")
-    else:
-        radiance = node.inputs["Strength"].default_value
+    strength = node.inputs["Strength"].default_value
 
     if node.inputs["Color"].is_linked:
-        raise NotImplementedError(
-            "Only default emitter color is supported"
-        )  # TODO: rgb input
-    else:
-        radiance = [x * radiance for x in node.inputs["Color"].default_value[:]]
+        color = textures.convert_texture_node(ctx, node.inputs["Color"])
+        return {"type": "emission", "color": textures.scale_texture(color, strength)}
+
+    radiance = [x * strength for x in node.inputs["Color"].default_value[:]]
 
     if np.sum(radiance) == 0:
         ctx.report(

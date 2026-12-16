@@ -9,9 +9,7 @@ def export(ctx, b_scene):
     cameras = [cam for cam in ctx.context.scene.objects
                if cam.type in {'CAMERA'}]
 
-    if len(cameras) == 0:
-        ctx.report({"WARNING"}, "No camera to export!")
-    elif len(cameras) > 1:
+    if len(cameras) > 1:
         ctx.report(
             {"WARNING"}, "Multiple cameras found, only exporting the active one.")
 
@@ -23,6 +21,18 @@ def export(ctx, b_scene):
     # resolution & fov
     res_x = b_scene.render.resolution_x
     res_y = b_scene.render.resolution_y
+    percent = b_scene.render.resolution_percentage / 100.0
+    params["resolution"] = [int(res_x * percent), int(res_y * percent)]
+
+    if b_camera is None:
+        ctx.report({"WARNING"}, "The scene does not have an active camera. Exporting Darts' default camera.")
+        return params
+
+    if b_camera.data.type != "PERSP":
+        ctx.report(
+            {"WARNING"},
+            f"Darts only supports perspective cameras. Exporting the {b_camera.data.type} camera '{b_camera.name}' as a perspective camera.",
+        )
 
     # extract fov
     sensor_fit = b_camera.data.sensor_fit
@@ -37,9 +47,6 @@ def export(ctx, b_scene):
             params["vertical fov"] = degrees(b_camera.data.angle)
     else:
         raise ValueError(f"Unknown 'sensor_fit' value when exporting camera: {sensor_fit}")
-
-    percent = b_scene.render.resolution_percentage / 100.0
-    params["resolution"] = [int(res_x * percent), int(res_y * percent)]
 
     # up, lookat, and position
     up = b_camera.matrix_world.to_quaternion() @ Vector((0.0, 1.0, 0.0))

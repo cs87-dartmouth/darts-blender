@@ -2,19 +2,8 @@ import os
 import shutil
 import time
 import bpy
-from mathutils import Matrix
-from mathutils import Vector
-from mathutils import Euler
-from mathutils import Quaternion
 from math import degrees
 import json
-import numpy as np
-
-# # Try importing pyopenvdb (Blender <= 4.4), fallback to openvdb (Blender >= 4.5)
-# try:
-#     import pyopenvdb as vdb
-# except ImportError:
-#     import openvdb as vdb
 
 from . import materials
 from . import textures
@@ -22,8 +11,6 @@ from . import lights
 from . import meshes
 from . import nurbs
 from . import camera
-
-BLENDER_VERSION = f"{bpy.app.version[0]}.{bpy.app.version[1]}"
 
 
 class SceneWriter:
@@ -199,19 +186,18 @@ class SceneWriter:
         get node connected to a specific world input socket.
         """
 
-        output_node_id = "World Output"
-
         world = self.context.scene.world
 
         if (
             world is None
             or not materials.uses_nodes(world)
             or world.node_tree is None
-            or output_node_id not in world.node_tree.nodes
         ):
             return None
 
-        output_node = world.node_tree.nodes[output_node_id]
+        output_node = world.node_tree.get_output_node("CYCLES")
+        if output_node is None:
+            return None
 
         if (
             socket_name not in output_node.inputs
@@ -280,11 +266,9 @@ class SceneWriter:
             if not materials.uses_nodes(mat):
                 raise NotImplementedError("Material does not use nodes")
 
-            output_node_id = "Material Output"
-            if output_node_id not in mat.node_tree.nodes:
+            output_node = mat.node_tree.get_output_node("CYCLES")
+            if output_node is None:
                 raise NotImplementedError("Cannot find material output node")
-
-            output_node = mat.node_tree.nodes[output_node_id]
 
             if (
                 "Surface" in output_node.inputs
@@ -369,18 +353,10 @@ class SceneWriter:
                 "transform": self.transform_matrix(volume.matrix_world.copy()),
             }
 
-            # get bounding box
-            # volume.bound_box is a multi-dimensoional 8*3 array of floats, print it out as 8 rows of 3 values each
-            self.report({"INFO"}, f"bbox1:")
-            for i, bb in enumerate(volume.bound_box):
-                self.report({"INFO"}, f"volume.bound_box[{i}] = {bb[0], bb[1], bb[2]}")
-
+            # volume.bound_box holds the 8 corners of the bounding box in object space
             min_corner = [min(bb[i] for bb in volume.bound_box) for i in range(3)]
             max_corner = [max(bb[i] for bb in volume.bound_box) for i in range(3)]
-            for i, bb in enumerate(volume.bound_box):
-                self.report({"INFO"}, f"volume.bound_box[{i}] = {bb[0], bb[1], bb[2]}")
-            self.report({"INFO"}, f"min_corner = {min_corner}")
-            self.report({"INFO"}, f"max_corner = {max_corner}")
+            self.info(f"Volume '{volume.name}' bounds: {min_corner} to {max_corner}")
             params["min corner"] = min_corner
             params["max corner"] = max_corner
 
@@ -414,7 +390,7 @@ class SceneWriter:
             self.world_medium = materials.cycles_volume_to_dict(
                 self, volume_node, "world medium"
             )
-            data_all["media"].extend(self.world_medium)
+            data_all["media"].append(self.world_medium)
 
         data_all["camera"] = camera.export(self, self.context.scene)
 
@@ -473,7 +449,6 @@ class SceneWriter:
         with open(self.filepath, "w") as dump_file:
             exported_json_string = json.dumps(data_all, indent=4)
             dump_file.write(exported_json_string)
-            dump_file.close
 
         end = time.perf_counter()
         self.report(

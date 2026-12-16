@@ -298,10 +298,18 @@ def convert_volume_scatter_node(ctx, node):
             "Only homogeneous volume scattering nodes are currently supported"
         )
 
+    if getattr(node, "phase", "HENYEY_GREENSTEIN") != "HENYEY_GREENSTEIN":
+        ctx.report(
+            {"WARNING"},
+            f"{node.name}: Darts only supports the Henyey-Greenstein phase function. Using it instead of {node.phase}.",
+        )
+
+    # Cycles scatters with sigma_s = color * density and doesn't absorb
+    density = max(node.inputs["Density"].default_value, 0.0)
     return {
         "type": "homogeneous",
-        "albedo": ctx.color(node.inputs["Color"].default_value),
-        "total": ctx.color(node.inputs["Density"].default_value),
+        "albedo": 1.0,
+        "total": [density * x for x in ctx.color(node.inputs["Color"].default_value)],
         "real fraction": 1.0,
         "phase function": {"type": "hg", "g": node.inputs["Anisotropy"].default_value},
     }
@@ -317,12 +325,13 @@ def convert_volume_absorption_node(ctx, node):
             "Only homogeneous volume absorption nodes are currently supported"
         )
 
+    # Cycles absorbs with sigma_a = (1 - color) * density and doesn't scatter
+    density = max(node.inputs["Density"].default_value, 0.0)
     return {
         "type": "homogeneous",
-        "albedo": 0,
+        "albedo": 0.0,
         "total": [
-            max(1.0 - pow(max(x, 0.0), 0.5))
-            for x in node.inputs["Color"].default_value[:]
+            density * max(1.0 - x, 0.0) for x in ctx.color(node.inputs["Color"].default_value)
         ],
         "real fraction": 1.0,
         "phase function": {"type": "isotropic"},
@@ -346,10 +355,10 @@ def convert_volume_vdb_node(ctx, node):
             "Textured density, color, or absorption colors are not supported by the nanovdb medium"
         )
 
-    # map Blender colors to RTE coefficients
+    # map Blender colors to RTE coefficients as Cycles does
     scatter_color = np.array(ctx.color(node.inputs["Color"].default_value))
-    absorption_color = np.array(
-        ctx.color(node.inputs["Absorption Color"].default_value)
+    absorption_color = np.sqrt(
+        np.maximum(ctx.color(node.inputs["Absorption Color"].default_value), 0.0)
     )
     absorption_coeff = np.maximum(1.0 - scatter_color, 0.0) * np.maximum(
         1.0 - absorption_color, 0.0
@@ -363,7 +372,7 @@ def convert_volume_vdb_node(ctx, node):
         "phase function": {"type": "hg", "g": node.inputs["Anisotropy"].default_value},
     }
 
-    if node.inputs["Density Attribute"]:
+    if node.inputs["Density Attribute"].default_value:
         params["gridname"] = node.inputs["Density Attribute"].default_value
 
     return params
@@ -451,11 +460,9 @@ def convert_material(ctx, b_mat):
 
     if uses_nodes(b_mat):
         try:
-            output_node_id = "Material Output"
-            if output_node_id not in b_mat.node_tree.nodes:
+            output_node = b_mat.node_tree.get_output_node("CYCLES")
+            if output_node is None:
                 raise NotImplementedError("Cannot find material output node")
-
-            output_node = b_mat.node_tree.nodes[output_node_id]
 
             if (
                 "Surface" in output_node.inputs
@@ -466,7 +473,7 @@ def convert_material(ctx, b_mat):
                 )
                 mat_params = cycles_surface_to_dict(ctx, surface_node, b_mat.name_full)
             else:
-                mat_params = {"type": "transparent"}
+                mat_params = {"type": "transparent", "name": ctx.material_name(b_mat.name_full)}
 
             if (
                 "Volume" in output_node.inputs
@@ -477,7 +484,7 @@ def convert_material(ctx, b_mat):
                 )
                 medium_name = b_mat.name_full + " volume"
                 media_params = cycles_volume_to_dict(ctx, volume_node, medium_name)
-                mat_params["interior medium"] = medium_name
+                mat_params["interior medium"] = ctx.material_name(medium_name)
 
             if (
                 "Displacement" in output_node.inputs

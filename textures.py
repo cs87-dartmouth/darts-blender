@@ -152,9 +152,9 @@ def convert_image_texture_node(ctx, out_socket):
             f"Texture '{node.image}' uses {node.image.colorspace_settings.name} colorspace. Darts only supports sRGB textures for color data.",
         )
 
-    if out_socket.name == "Color":
+    if out_socket.identifier == "Color":
         params["output"] = "color"
-    elif out_socket.name == "Alpha":
+    elif out_socket.identifier == "Alpha":
         params["output"] = "alpha"
     else:
         raise NotImplementedError(
@@ -257,7 +257,7 @@ def convert_brick_texture_node(ctx, out_socket):
         "bias": convert_texture_node(ctx, node.inputs["Bias"]),
         "brick width": convert_texture_node(ctx, node.inputs["Brick Width"]),
         "row height": convert_texture_node(ctx, node.inputs["Row Height"]),
-        "output": "float" if out_socket.name == "Fac" else "color",
+        "output": "float" if out_socket.identifier == "Fac" else "color",
     }
 
     if node.inputs["Vector"].is_linked:
@@ -311,7 +311,7 @@ def convert_white_noise_texture_node(ctx, out_socket):
     params = {
         "type": "white noise",
         "dimensions": dims,
-        "output": "float" if out_socket.name == "Value" else "color",
+        "output": "float" if out_socket.identifier == "Value" else "color",
     }
 
     if dims == 1 or dims == 4:
@@ -343,7 +343,7 @@ def convert_noise_texture_node(ctx, out_socket):
         "distortion": convert_texture_node(ctx, node.inputs["Distortion"]),
         "dimensions": dims,
         "normalize": node.normalize,
-        "output": "float" if out_socket.name == "Fac" else "color",
+        "output": "float" if out_socket.identifier == "Fac" else "color",
     }
 
     if dims == 1 or dims == 4:
@@ -373,7 +373,7 @@ def convert_voronoi_texture_node(ctx, out_socket):
         "dimensions": dims,
         "feature": node.feature.lower().replace("_", " "),
         "distance": node.distance.lower(),
-        "output": out_socket.name.lower(),
+        "output": out_socket.identifier.lower(),
     }
 
     if params["feature"] == "smooth f1":
@@ -429,7 +429,7 @@ def convert_layer_weight_node(ctx, out_socket):
         return ctx.color(0.5)
 
     node = out_socket.node
-    if out_socket.name == "Fresnel":
+    if out_socket.identifier == "Fresnel":
         if node.inputs["Blend"].is_linked:
             ctx.report(
                 {"WARNING"},
@@ -439,7 +439,7 @@ def convert_layer_weight_node(ctx, out_socket):
             "type": "fresnel",
             "ior": 1.0 / max(1.0 - node.inputs["Blend"].default_value, 1e-5),
         }
-    elif out_socket.name == "Facing":
+    elif out_socket.identifier == "Facing":
         return {
             "type": "facing",
             "blend": convert_texture_node(ctx, node.inputs["Blend"]),
@@ -585,7 +585,7 @@ def convert_coord_texture_node(ctx, out_socket):
             "Darts does not currently support texture coordinates from other objects. Ignoring.",
         )
 
-    return {"type": "coord", "coordinate": out_socket.name.lower()}
+    return {"type": "coord", "coordinate": out_socket.identifier.lower()}
 
 
 def convert_uv_map_node(ctx, out_socket):
@@ -657,7 +657,7 @@ def convert_light_path_texture_node(ctx, out_socket):
     User docs: https://docs.blender.org/manual/en/latest/render/shader_nodes/input/light_path.html
     """
 
-    return {"type": "light path", "output": out_socket.name.lower()}
+    return {"type": "light path", "output": out_socket.identifier.lower()}
 
 
 def convert_color_attrib_node(ctx, out_socket):
@@ -695,7 +695,7 @@ def convert_val_to_rgb_node(ctx, out_socket):
             }
             for e in node.color_ramp.elements
         ],
-        "output": "float" if out_socket.name == "Alpha" else "color",
+        "output": "float" if out_socket.identifier == "Alpha" else "color",
     }
 
 
@@ -716,7 +716,7 @@ def convert_separate_node(ctx, out_socket):
             ctx, node.inputs["Color"] if node.inputs["Color"] else node.inputs["Vector"]
         ),
         "mode": node.mode.lower() if node.mode else "xyz",
-        "component": out_socket.name.lower(),
+        "component": out_socket.identifier.lower(),
     }
 
 

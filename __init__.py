@@ -124,7 +124,7 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
                 "Write each Blender object out as a separate mesh (OBJ file)",
             ),
         ),
-        default="SINGLE",
+        default="SPLIT",
     )  # type: ignore
     nurbs_mode: EnumProperty(
         name="NURBS as",

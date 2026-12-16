@@ -11,6 +11,7 @@ from . import lights
 from . import meshes
 from . import nurbs
 from . import camera
+from . import nanovdb
 
 
 class SceneWriter:
@@ -259,6 +260,28 @@ class SceneWriter:
         for attr in dir(obj):
             self.report({"INFO"}, f"{name}.{attr} = {getattr(obj, attr)}")
 
+    def write_nvdb(self, vdb_path, nvdb_path, grid_name):
+        """Converts the grid `grid_name` of an OpenVDB file into the NanoVDB file that darts reads. Without the
+        OpenVDB module, copies the OpenVDB file and warns that the user must convert it."""
+        openvdb = nanovdb.import_openvdb()
+        if openvdb is None:
+            shutil.copy(vdb_path, os.path.dirname(nvdb_path))
+            self.report(
+                {"WARNING"},
+                f"This version of Blender doesn't include the OpenVDB Python module, so the exporter copied "
+                f"'{os.path.basename(vdb_path)}' instead of converting it. Convert it to "
+                f"'{os.path.basename(nvdb_path)}' with OpenToNano before rendering.",
+            )
+            return
+        start = time.time()
+        try:
+            nanovdb.convert(openvdb, vdb_path, nvdb_path, grid_name)
+        except ValueError as e:
+            raise NotImplementedError(str(e))
+        self.info(
+            f"Converted '{vdb_path}' to '{nvdb_path}' in {time.time() - start:.2f} s"
+        )
+
     def convert_nanovdb(self, volume):
 
         volumes_folder = os.path.join(self.directory, "volumes")
@@ -327,28 +350,23 @@ class SceneWriter:
                     volume.matrix_world.copy()
                 )
 
-                vdb_path = volume.data.grids.frame_filepath
+                vdb_path = bpy.path.abspath(
+                    volume.data.grids.frame_filepath, library=volume.data.library
+                )
+                vdb_file_name = os.path.splitext(os.path.basename(vdb_path))[0]
+                medium = mat_params["interior medium"]
+                medium["filename"] = f"volumes/{vdb_file_name}.nvdb"
 
-                # Get the base name (file name with extension)
-                vdb_base_name = os.path.basename(vdb_path)
-                self.info(f"OpenVDB base name: {vdb_base_name}")
-
-                # Get the file name without extension
-                vdb_file_name, vdb_file_extension = os.path.splitext(vdb_base_name)
-                self.info(f"OpenVDB file name: {vdb_file_name}")
-                self.info(f"OpenVDB file extension: {vdb_file_extension}")
-
-                mat_params["interior medium"][
-                    "filename"
-                ] = f"volumes/{vdb_file_name}.nvdb"
-
-                # copy vdb_file into the volumes directory
                 if self.write_texture_files:
                     if not os.path.isfile(vdb_path):
                         raise NotImplementedError(
                             f"Cannot find the OpenVDB file '{vdb_path}'"
                         )
-                    shutil.copy(vdb_path, volumes_folder)
+                    self.write_nvdb(
+                        vdb_path,
+                        os.path.join(volumes_folder, f"{vdb_file_name}.nvdb"),
+                        medium.get("gridname", "density"),
+                    )
 
                 return mat_params
 

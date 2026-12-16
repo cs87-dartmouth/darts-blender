@@ -27,7 +27,7 @@ This add-on provides support for exporting a Blender scene as a Darts `.json` sc
   * Image files are copied to a `textures/` subdirectory. A packed or generated image is written as a new file, and an image in a color space other than sRGB or linear is converted to a linear OpenEXR file.
 * Volumes:
   * Volume Scatter, Volume Absorption and Principled Volume shaders become a `"homogeneous"` medium with the same coefficients as in Cycles
-  * Volume objects become a cube with a `"nanovdb"` medium. The exporter copies the OpenVDB file into a `volumes/` subdirectory, and the scene refers to a `.nvdb` file of the same name, which you need to create from it with NanoVDB's conversion tool.
+  * Volume objects become a cube with a `"nanovdb"` medium. The exporter converts the density grid of the OpenVDB file into a NanoVDB file (`.nvdb`) in a `volumes/` subdirectory. Only float grids of fog volumes are supported.
 * Surfaces:
   * All meshes, fonts, metaballs, and NURBS surfaces are exported as OBJ meshes into a `meshes/` subdirectory
   * Options to write out UVs, normals, and apply modifiers (like subdivision surfaces)

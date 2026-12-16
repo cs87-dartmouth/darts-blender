@@ -334,6 +334,10 @@ class SceneWriter:
 
                 # copy vdb_file into the volumes directory
                 if self.write_texture_files:
+                    if not os.path.isfile(vdb_path):
+                        raise NotImplementedError(
+                            f"Cannot find the OpenVDB file '{vdb_path}'"
+                        )
                     shutil.copy(vdb_path, volumes_folder)
 
                 return mat_params
@@ -341,9 +345,9 @@ class SceneWriter:
         except NotImplementedError as e:
             self.report(
                 {"WARNING"},
-                f"Export of material '{mat.name_full}' failed: {e.args[0]}. Exporting a dummy material instead.",
+                f"Export of the material of volume '{volume.name_full}' failed: {e.args[0]}. Exporting a dummy material instead.",
             )
-            return materials.get_dummy_material(self)
+            return materials.get_dummy_material(self, None)
 
     def export_volumes(self, volumes):
         volumes_json = []

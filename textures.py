@@ -2,91 +2,97 @@ import numpy as np
 from mathutils import Matrix
 from collections.abc import Iterable
 import os
+import shutil
 import sys
+import bpy
+
 try:
-    import OpenColorIO as ocio  # Blender typically bundles OCIO
-except Exception:
+    import PyOpenColorIO as ocio
+except ImportError:
     ocio = None
+
+# the names of the linear Rec.709 color space in Blender's OCIO configuration
+LINEAR_COLORSPACES = ("Linear Rec.709", "scene_linear")
 
 
 def dummy_color(ctx):
     return ctx.color([0.0, 1.0, 0.3])
 
 
+def is_raw(image):
+    """Returns True if Darts should read the values of the image without sRGB decoding."""
+    cs = image.colorspace_settings
+    return cs.is_data or cs.name in LINEAR_COLORSPACES
+
+
+def needs_conversion(image):
+    """Returns True if the image is in a color space that Darts doesn't read."""
+    return not is_raw(image) and (image.is_float or image.colorspace_settings.name != "sRGB")
+
+
+def save_image(image, file_format, path, to_linear):
+    """
+    Writes the image to path in file_format, without modifying the image. If to_linear is True, converts the image
+    to the linear Rec.709 color space first.
+    """
+    if not to_linear and file_format == image.file_format and not image.is_dirty:
+        if image.packed_file is not None:
+            with open(path, "wb") as f:
+                f.write(image.packed_file.data)
+            return
+        source = bpy.path.abspath(image.filepath, library=image.library)
+        if os.path.isfile(source):
+            shutil.copyfile(source, path)
+            return
+
+    width, height = image.size
+    if width * height == 0:
+        raise NotImplementedError(f"Image '{image.name}' does not have any image data")
+    pixels = np.empty(width * height * 4, dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+
+    # Blender converts a float image to the scene linear color space when it loads it, but returns the stored values
+    # of a byte image
+    if to_linear and not image.is_float:
+        if ocio is None:
+            raise NotImplementedError(
+                f"Cannot convert image '{image.name}' from {image.colorspace_settings.name} without OpenColorIO"
+            )
+        config_path = os.environ.get("OCIO") or os.path.join(
+            bpy.utils.resource_path("LOCAL"), "datafiles", "colormanagement", "config.ocio"
+        )
+        config = ocio.Config.CreateFromFile(config_path)
+        processor = config.getProcessor(image.colorspace_settings.name, LINEAR_COLORSPACES[0])
+        processor.getDefaultCPUProcessor().applyRGBA(pixels)
+
+    out = bpy.data.images.new(
+        f"{image.name}-export", width, height, alpha=True, float_buffer=image.is_float or to_linear
+    )
+    try:
+        # Blender writes the pixels of a Non-Color image without a color transform
+        out.colorspace_settings.name = "Non-Color"
+        out.pixels.foreach_set(pixels)
+        out.filepath_raw = path
+        out.file_format = file_format
+        out.save()
+    finally:
+        bpy.data.images.remove(out)
+
+
 def export_image(ctx, image):
     """
-    Return the path to a texture.
-    Ensure the image is on disk and of a correct type
+    Writes the image to the textures folder in a format and color space that Darts reads, and returns its path
+    relative to the scene file.
 
     image : The Blender Image object
     """
-    def convert_image_to_colorspace(ctx, image, target_cs="sRGB"):
-        if ocio is None:
-            ctx.report(
-                {"WARNING"},
-                f"OpenColorIO not available, cannot convert '{image.name}' from {image.colorspace_settings.name} to {target_cs}.",
-            )
-            return
-
-        src_cs = image.colorspace_settings.name
-        if src_cs == target_cs:
-            return
-
-        try:
-            # Build processor from source colorspace name to target
-            # API differences between OCIO versions are handled with try/except
-            try:
-                config = ocio.GetCurrentConfig()
-            except Exception:
-                config = ocio.Config().GetCurrentConfig() if hasattr(ocio.Config, "GetCurrentConfig") else ocio.Config()
-
-            proc = config.getProcessor(src_cs, target_cs)
-            cpu = proc.getDefaultCPUProcessor()
-        except Exception as e:
-            ctx.report(
-                {"WARNING"},
-                f"Could not create OCIO processor to convert '{image.name}' from {src_cs} to {target_cs}: {e}",
-            )
-            return
-
-        # Ensure pixels are loaded
-        if not image.has_data:
-            try:
-                image.pixels[:]  # force load
-            except Exception:
-                pass
-
-        # Convert pixel data (flat RGBA floats 0..1)
-        try:
-            px = np.array(image.pixels[:], dtype=np.float32)
-            if px.size % 4 != 0:
-                raise RuntimeError("Unexpected pixel array length")
-            px = px.reshape((-1, 4))
-            # apply conversion per-pixel on RGB channels
-            # cpu.applyRGB expects a 3-tuple or list and returns converted 3-tuple
-            for i in range(px.shape[0]):
-                r, g, b = px[i, 0], px[i, 1], px[i, 2]
-                try:
-                    nr, ng, nb = cpu.applyRGB((r, g, b))
-                except AttributeError:
-                    # Older/newer OCIO bindings may expose applyRGB differently
-                    nr, ng, nb = cpu.applyRGB([r, g, b])
-                px[i, 0], px[i, 1], px[i, 2] = nr, ng, nb
-            # write back
-            image.pixels[:] = px.flatten().tolist()
-            image.colorspace_settings.name = target_cs
-        except Exception as e:
-            ctx.report(
-                {"WARNING"},
-                f"Failed to convert pixels for '{image.name}': {e}",
-            )
-            return
+    if image is None:
+        raise NotImplementedError("Image texture node does not have an image")
 
     texture_exts = {
         "BMP": ".bmp",
         "HDR": ".hdr",
         "JPEG": ".jpg",
-        "JPEG2000": ".jpg",
         "PNG": ".png",
         "OPEN_EXR": ".exr",
         "OPEN_EXR_MULTILAYER": ".exr",
@@ -94,38 +100,34 @@ def export_image(ctx, image):
         "TARGA_RAW": ".tga",
     }
 
-    convert_format = {"CINEON": "EXR", "DPX": "EXR", "TIFF": "PNG", "IRIS": "PNG"}
+    convert = needs_conversion(image)
+    if convert:
+        file_format = "OPEN_EXR"
+    elif image.file_format in texture_exts:
+        file_format = image.file_format
+    else:
+        file_format = "OPEN_EXR" if image.is_float else "PNG"
 
-    textures_folder = os.path.join(ctx.directory, "textures")
-    # If image uses a color space Blender/Darts doesn't accept for color textures,
-    # convert it to sRGB before saving. Preserve non-color/linear/raw as-is.
-    if (
-        image.colorspace_settings.name not in ["Non-Color", "Raw", "Linear", "sRGB"]
-        and ctx.write_texture_files
-    ):
-        # convert to sRGB so saved texture is in the expected space for Darts
-        convert_image_to_colorspace(ctx, image, target_cs="sRGB")
-    if image.file_format in convert_format:
+    if convert:
         ctx.info(
-            f"Image format of '{image.name}' is not supported. Converting it to {convert_format[image.file_format]}."
+            f"Converting image '{image.name}' from {image.colorspace_settings.name} to a {LINEAR_COLORSPACES[0]} EXR."
         )
-        image.file_format = convert_format[image.file_format]
+    elif file_format != image.file_format:
+        ctx.info(f"Converting image '{image.name}' from {image.file_format} to {file_format}.")
+
     original_name = os.path.basename(image.filepath)
     # Try to remove extensions from names of packed files to avoid stuff like 'Image.png.001.png'
     if original_name != "" and image.name.startswith(original_name):
         base_name, _ = os.path.splitext(original_name)
         name = image.name.replace(original_name, base_name, 1)  # Remove the extension
-        name += texture_exts[image.file_format]
+        name += texture_exts[file_format]
     else:
-        name = f"{image.name}{texture_exts[image.file_format]}"
+        name = f"{image.name}{texture_exts[file_format]}"
     if ctx.write_texture_files:
+        textures_folder = os.path.join(ctx.directory, "textures")
+        os.makedirs(textures_folder, exist_ok=True)
         target_path = os.path.join(textures_folder, name)
-        if not os.path.isdir(textures_folder):
-            os.makedirs(textures_folder)
-        old_filepath = image.filepath
-        image.filepath_raw = target_path
-        image.save()
-        image.filepath_raw = old_filepath
+        save_image(image, file_format, target_path, convert)
     return f"textures/{name}"
 
 
@@ -143,14 +145,8 @@ def convert_image_texture_node(ctx, out_socket):
         "projection blend": node.projection_blend,
     }
 
-    if node.image.colorspace_settings.name in ["Non-Color", "Raw", "Linear"]:
-        # non color data, tell Darts not to apply gamma conversion to it
+    if is_raw(node.image):
         params["raw"] = True
-    elif node.image.colorspace_settings.name != "sRGB":
-        ctx.report(
-            {"WARNING"},
-            f"Texture '{node.image}' uses {node.image.colorspace_settings.name} colorspace. Darts only supports sRGB textures for color data.",
-        )
 
     if out_socket.identifier == "Color":
         params["output"] = "color"
@@ -166,7 +162,7 @@ def convert_image_texture_node(ctx, out_socket):
             {"WARNING"},
             f"'CLIP' extension mode behaves differently in Blender than in Darts.",
         )
-    modes = {"REPEAT": "repeat", "EXTEND": "CLAMP", "CLIP": "black"}
+    modes = {"REPEAT": "repeat", "EXTEND": "clamp", "CLIP": "black", "MIRROR": "mirror"}
     params["wrap mode x"] = params["wrap mode y"] = modes[node.extension]
 
     if node.inputs["Vector"].is_linked:
@@ -188,14 +184,8 @@ def convert_environment_texture_node(ctx, out_socket):
         "interpolation": node.interpolation.lower(),
     }
 
-    if node.image.colorspace_settings.name in ["Non-Color", "Raw", "Linear"]:
-        # non color data, tell Darts not to apply gamma conversion to it
+    if is_raw(node.image):
         params["raw"] = True
-    elif node.image.colorspace_settings.name != "sRGB":
-        ctx.report(
-            {"WARNING"},
-            f"Texture '{node.image}' uses {node.image.colorspace_settings.name} colorspace. Darts only supports sRGB textures for color data.",
-        )
 
     if node.projection != "EQUIRECTANGULAR":
         ctx.report(
@@ -479,18 +469,30 @@ def convert_mix_node(ctx, out_socket):
 
     node = out_socket.node
 
-    if node.data_type != "RGBA" and node.data_type != "FLOAT":
+    # the node has one set of input sockets per data type, which share their
+    # names, so we look them up by identifier
+    suffixes = {"FLOAT": "Float", "VECTOR": "Vector", "RGBA": "Color"}
+    if node.data_type not in suffixes:
         raise NotImplementedError(
-            "Only Color and Float mix nodes are currently supported in Darts"
+            f"Mix nodes of type '{node.data_type}' are not supported in Darts"
         )
+    if node.data_type == "VECTOR" and node.factor_mode == "NON_UNIFORM":
+        raise NotImplementedError(
+            "Mix nodes with a non-uniform factor are not supported in Darts"
+        )
+    inputs = {s.identifier: s for s in node.inputs}
+    suffix = suffixes[node.data_type]
+
+    # Blender applies the blend type and result clamping only to colors
+    is_color = node.data_type == "RGBA"
     return {
         "type": "mix",
-        "blend type": node.blend_type.lower().replace("_", " "),
+        "blend type": node.blend_type.lower().replace("_", " ") if is_color else "mix",
         "clamp factor": node.clamp_factor,
-        "clamp result": node.clamp_result,
-        "factor": convert_texture_node(ctx, node.inputs["Fac"]),
-        "a": convert_texture_node(ctx, node.inputs["Color1"]),
-        "b": convert_texture_node(ctx, node.inputs["Color2"]),
+        "clamp result": node.clamp_result and is_color,
+        "factor": convert_texture_node(ctx, inputs["Factor_Float"]),
+        "a": convert_texture_node(ctx, inputs[f"A_{suffix}"]),
+        "b": convert_texture_node(ctx, inputs[f"B_{suffix}"]),
     }
 
 
@@ -710,12 +712,14 @@ def convert_separate_node(ctx, out_socket):
         return dummy_color(ctx)
 
     node = out_socket.node
+    if node.bl_idname == "ShaderNodeSeparateXYZ":
+        input, mode = node.inputs["Vector"], "xyz"
+    else:
+        input, mode = node.inputs["Color"], node.mode.lower()
     return {
         "type": "separate",
-        "input": convert_texture_node(
-            ctx, node.inputs["Color"] if node.inputs["Color"] else node.inputs["Vector"]
-        ),
-        "mode": node.mode.lower() if node.mode else "xyz",
+        "input": convert_texture_node(ctx, input),
+        "mode": mode,
         "component": out_socket.identifier.lower(),
     }
 

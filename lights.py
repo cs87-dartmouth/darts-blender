@@ -22,7 +22,7 @@ def convert_area_light(ctx, b_light):
             else b_light.data.size
         )
         params["size"] = [x, y]
-        area = x * y  # * b_light.scale.x * b_light.scale.y
+        area = x * y
 
     elif b_light.data.shape == "DISK" or b_light.data.shape == "ELLIPSE":
         params["type"] = "disk"
@@ -32,7 +32,7 @@ def convert_area_light(ctx, b_light):
             if b_light.data.shape == "ELLIPSE"
             else b_light.data.size
         )
-        area = np.pi * x * y * b_light.scale.x * b_light.scale.y / 4.0
+        area = np.pi * x * y / 4.0
         params["radius"] = x / 2.0
 
         scale = Matrix()
@@ -48,8 +48,15 @@ def convert_area_light(ctx, b_light):
         b_light.matrix_world @ scale_mat @ flip_normal
     )
 
-    # Conversion factor used in Cycles, to convert to irradiance (don't ask me why)
-    conv_fac = 1.0 / (area * 4.0)
+    # The transform scales the light, so the emitting area grows with the object scale
+    world_scale = b_light.matrix_world.to_scale()
+    area *= abs(world_scale.x * world_scale.y)
+
+    # Cycles divides the power by pi to get the radiance of a Lambertian emitter, and also by the area when the
+    # light's power is normalized
+    conv_fac = 1.0 / np.pi
+    if getattr(b_light.data, "normalize", True):
+        conv_fac /= area
     params["material"] = {
         "type": "emission",
         "color": ctx.color(
@@ -65,11 +72,8 @@ def convert_point_light(ctx, b_light):
         pow(2.0, b_light.data.exposure) if hasattr(b_light.data, "exposure") else 1.0
     )
 
-    conv_fac = 1.0
     if b_light.data.normalize:
-        conv_fac = (
-            1.0 if b_light.data.shadow_soft_size == 0 else 0.5
-        )  # Blender uses a different normalization for lights with radius 0
+        conv_fac = 1.0
     else:
         conv_fac = (
             4.0

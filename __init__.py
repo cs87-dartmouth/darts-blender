@@ -72,8 +72,22 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
         name="Integrator",
         items=(
             ("none", "None", "Do not include an integrator at all"),
-            ("ao", "ao", "Use the ambient occlusion integrator"),
             ("normals", "normals", "Use the normals integrator"),
+            (
+                "ambient occlusion",
+                "ambient occlusion",
+                "Use the ambient occlusion integrator",
+            ),
+            (
+                "path tracer mats",
+                "path tracer mats",
+                "Use the path tracer that samples only the materials",
+            ),
+            (
+                "path tracer nee",
+                "path tracer nee",
+                "Use the path tracer with next event estimation",
+            ),
             (
                 "path tracer mis",
                 "path tracer mis",
@@ -84,6 +98,7 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
                 "volume path tracer mis",
                 "Use the MIS-based volume path tracing integrator",
             ),
+            ("photon mapper", "photon mapper", "Use the photon mapping integrator"),
         ),
         default="path tracer mis",
     )  # type: ignore
@@ -99,6 +114,7 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
             ("padded sobol", "padded sobol", "Padded 2D Sobol sampler"),
             ("stochastic sobol", "stochastic sobol", "Stochastic Sobol sampler"),
             ("z sobol", "z sobol", "Z-order blue noise Sobol sampler"),
+            ("one-two sobol", "one-two sobol", "One-two Sobol sampler"),
         ),
         default="independent",
     )  # type: ignore

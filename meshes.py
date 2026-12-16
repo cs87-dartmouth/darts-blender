@@ -2,7 +2,7 @@ import os
 import bpy
 import numpy as np
 
-def write_obj(ctx, obj_name):
+def write_obj(ctx, obj_name, apply_transform):
     """Export meshes to "meshes/" and then point to them in the scene file"""
 
     relative_path = os.path.join("meshes", obj_name + ".obj")
@@ -13,40 +13,26 @@ def write_obj(ctx, obj_name):
         ctx.report({"WARNING"}, f"Exporting OBJ file '{relative_path}' again!")
 
     if ctx.write_obj_files:
-        if bpy.app.version >= (3, 3, 0):
-            # new, faster C++ OBJ exporter
-            ctx.info(f"  Writing '{relative_path}' using C++ exporter.")
-            bpy.ops.wm.obj_export(
-                filepath=os.path.join(ctx.directory, relative_path),
-                export_selected_objects=True,
-                export_eval_mode="DAG_EVAL_RENDER",
-                apply_modifiers=True,
-                export_normals=True,
-                export_colors=True,
-                export_uv=True,
-                export_materials=ctx.material_mode != "OFF",
-                export_triangulated_mesh=True,
-                check_existing=False,
-                forward_axis="Y",
-                up_axis="Z",
-            )
-        else:
-            # legacy python exporter
-            ctx.info(f"  Writing '{relative_path}' using legacy Python exporter.")
-            bpy.ops.export_scene.obj(
-                filepath=os.path.join(ctx.directory, relative_path),
-                use_selection=True,
-                use_mesh_modifiers=True,
-                use_normals=True,
-                use_uvs=True,
-                use_materials=ctx.material_mode != "OFF",
-                use_triangles=True,
-                use_edges=False,
-                use_smooth_groups=False,
-                check_existing=False,
-                axis_forward="Y",
-                axis_up="Z",
-            )
+        ctx.info(f"  Writing '{relative_path}'.")
+        options = {}
+        if not apply_transform:
+            # only Blender 5.0 and later have this option; see export()
+            options["apply_transform"] = False
+        bpy.ops.wm.obj_export(
+            filepath=os.path.join(ctx.directory, relative_path),
+            export_selected_objects=True,
+            export_eval_mode="DAG_EVAL_RENDER",
+            apply_modifiers=True,
+            export_normals=True,
+            export_colors=True,
+            export_uv=True,
+            export_materials=ctx.material_mode != "OFF",
+            export_triangulated_mesh=True,
+            check_existing=False,
+            forward_axis="Y",
+            up_axis="Z",
+            **options,
+        )
 
     obj_params = {
         "type": "mesh",
@@ -60,7 +46,7 @@ def write_obj(ctx, obj_name):
     return obj_params
 
 
-def write_meshes(ctx, meshes, obj_name):
+def write_meshes(ctx, meshes, obj_name, apply_transform=True):
 
     # first, save the selection, then select the single mesh we want to export
     viewport_selection = ctx.context.selected_objects
@@ -69,7 +55,7 @@ def write_meshes(ctx, meshes, obj_name):
     for mesh in meshes:
         mesh.select_set(True)
 
-    obj_json = write_obj(ctx, obj_name)
+    obj_json = write_obj(ctx, obj_name, apply_transform)
 
     # Now restore the previous selection
     bpy.ops.object.select_all(action="DESELECT")
@@ -94,10 +80,17 @@ def export(ctx, meshable_objects):
         else:
             ctx.info("Exporting each Blender object as a separate OBJ file.")
             for object in meshable_objects:
-
-                # write_obj by default exports meshes in world coordinates
-                # to save in local coordinates we temporarily transform all vertices by the inverse of matrix_world
                 to_world = object.matrix_world.copy()
+
+                # Blender 5.0 and later can write object coordinates directly
+                if bpy.app.version >= (5, 0, 0):
+                    params = write_meshes(ctx, [object], object.name, apply_transform=False)
+                    params["transform"] = ctx.transform_matrix(to_world)
+                    surfaces_json.append(params)
+                    continue
+
+                # Before Blender 5.0, the OBJ exporter writes world coordinates, so we temporarily move the object to
+                # the origin. This also changes modifiers that depend on other objects.
 
                 # save and turn off constraints
                 influences = []

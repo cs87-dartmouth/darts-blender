@@ -27,7 +27,7 @@ bl_info = {
     "name": "Darts",
     "author": "Wojciech Jarosz",
     "version": (1, 3, 0),
-    "blender": (2, 80, 0),
+    "blender": (4, 2, 0),
     "location": "File > Export > Darts exporter (.json)",
     "description": "Export Darts scene format (.json)",
     "warning": "",

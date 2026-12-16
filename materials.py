@@ -187,6 +187,77 @@ def convert_emission_material(ctx, node):
     }
 
 
+def convert_principled_material(ctx, node):
+    """
+    Python API: https://docs.blender.org/api/latest/bpy.types.ShaderNodeBsdfPrincipled.html
+    User docs: https://docs.blender.org/manual/en/latest/render/shader_nodes/shader/principled.html
+
+    Darts' "principled" material is the Disney BSDF, while Blender's Principled BSDF follows OpenPBR. We convert the
+    inputs that have a counterpart and warn about the others when they change the result.
+    """
+    inputs = node.inputs
+
+    def texture(name):
+        return textures.convert_texture_node(ctx, inputs[name])
+
+    def constant(name):
+        if inputs[name].is_linked:
+            ctx.report(
+                {"WARNING"},
+                f"{node.name}: Darts does not support a textured '{name}'. Using its default value instead.",
+            )
+        return inputs[name].default_value
+
+    # inputs without a counterpart, and the values at which they don't change the result
+    neutral = {
+        "Diffuse Roughness": 0.0,
+        "Subsurface Weight": 0.0,
+        "Specular IOR Level": 0.5,
+        "Specular Tint": (1.0, 1.0, 1.0),
+        "Anisotropic Rotation": 0.0,
+        "Coat IOR": 1.5,
+        "Coat Tint": (1.0, 1.0, 1.0),
+        "Sheen Tint": (1.0, 1.0, 1.0),
+        "Thin Film Thickness": 0.0,
+    }
+    for name, value in neutral.items():
+        if name not in inputs:
+            continue
+        socket = inputs[name]
+        default = tuple(socket.default_value)[:3] if isinstance(value, tuple) else socket.default_value
+        if socket.is_linked or default != value:
+            ctx.report({"WARNING"}, f"{node.name}: Darts does not support '{name}'. Ignoring it.")
+
+    params = {
+        "type": "principled",
+        "base color": texture("Base Color"),
+        "roughness": texture("Roughness"),
+        "metallic": texture("Metallic"),
+        "anisotropic": texture("Anisotropic"),
+        "ior": constant("IOR"),
+        "transmission": texture("Transmission Weight"),
+        "sheen": texture("Sheen Weight"),
+        "clearcoat": texture("Coat Weight"),
+        # the Disney clearcoat has a gloss instead of a roughness
+        "clearcoat gloss": 1.0 - constant("Coat Roughness"),
+    }
+
+    strength = constant("Emission Strength")
+    if strength != 0.0:
+        emission = textures.scale_texture(texture("Emission Color"), strength)
+        params = {"type": "add", "a": params, "b": {"type": "emission", "color": emission}}
+
+    if inputs["Alpha"].is_linked or inputs["Alpha"].default_value < 1.0:
+        params = {
+            "type": "mix",
+            "factor": texture("Alpha"),
+            "a": {"type": "transparent"},
+            "b": params,
+        }
+
+    return params
+
+
 def convert_transparent_material(ctx, node):
     """
     Python API: https://docs.blender.org/api/latest/bpy.types.ShaderNodeBsdfTransparent.html
@@ -415,6 +486,7 @@ def cycles_surface_to_dict(ctx, node, name=None):
         "ShaderNodeAddShader": convert_add_material,
         "ShaderNodeEmission": convert_emission_material,
         "ShaderNodeBsdfTransparent": convert_transparent_material,
+        "ShaderNodeBsdfPrincipled": convert_principled_material,
     }
 
     params = {}

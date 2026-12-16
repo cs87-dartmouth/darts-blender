@@ -426,6 +426,14 @@ def cycles_surface_to_dict(ctx, node, name=None):
     return wrap_with_bump_or_normal_map(ctx, node, params)
 
 
+def uses_nodes(id):
+    """
+    Returns True if the material or world uses shader nodes. Blender 5.0 deprecated use_nodes, and every material and
+    world uses nodes from that version on.
+    """
+    return bpy.app.version >= (5, 0, 0) or id.use_nodes
+
+
 def get_dummy_material(ctx, name):
     params = {
         "type": "diffuse",
@@ -441,7 +449,7 @@ def convert_material(ctx, b_mat):
 
     media_params = None
 
-    if b_mat.use_nodes:
+    if uses_nodes(b_mat):
         try:
             output_node_id = "Material Output"
             if output_node_id not in b_mat.node_tree.nodes:

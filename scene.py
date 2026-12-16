@@ -205,7 +205,7 @@ class SceneWriter:
 
         if (
             world is None
-            or not world.use_nodes
+            or not materials.uses_nodes(world)
             or world.node_tree is None
             or output_node_id not in world.node_tree.nodes
         ):
@@ -277,7 +277,7 @@ class SceneWriter:
 
             self.info(f"Exporting material '{mat.name_full}', with {mat.users} users.")
 
-            if not mat.use_nodes:
+            if not materials.uses_nodes(mat):
                 raise NotImplementedError("Material does not use nodes")
 
             output_node_id = "Material Output"

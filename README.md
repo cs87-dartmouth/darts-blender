@@ -6,9 +6,10 @@ This add-on provides support for exporting a Blender scene as a Darts `.json` sc
 * Camera:
   * Exports the camera position, resolution, field-of-view, and depth-of-field settings (only perspective cameras are supported)
 * Background:
-  * Blender's background color or a (optionally rotated) environment map `"envmap"` gets exported to the darts `"background"` field
+  * The node graph of the world's Surface is converted to a darts `"background"` with a texture, for example a constant color or an (optionally rotated) environment map `"envmap"`. The strength of the Background node scales the texture.
+  * When the option to convert the background is off, or the world doesn't use nodes, the background is the world's viewport color. A scene without a world doesn't get a `"background"`, so darts renders a black background, as Cycles does.
 * Integrator:
-  * Optionally sets an `"integrator"` depending on export settings
+  * Optionally sets an `"integrator"` depending on export settings: `"normals"`, `"ambient occlusion"`, `"path tracer mats"`, `"path tracer nee"`, `"path tracer mis"` (the default), `"volume path tracer mis"` or `"photon mapper"`
 * Sampler:
   * Optionally sets an `"sampler"` depending on export settings. Sets the number of samples according to the Cycles Render "Max samples" field
 * Materials:
@@ -16,29 +17,35 @@ This add-on provides support for exporting a Blender scene as a Darts `.json` sc
     * Diffuse BSDF -> `"diffuse"` ("Roughness" parameter is ignored)
     * Emission -> `"emission"`
     * Glass BSDF -> `"dielectric"` or `"rough dielectric"` depending whether distribution is set to "Sharp"
-    * Glossy BSDF -> `"(rough) conductor"`, `"blinn-phong"`, `"phong"`, or `"metal"` depending on export settings
+    * Glossy BSDF and Anisotropic BSDF -> `"(rough) conductor"`, `"blinn-phong"`, `"phong"`, or `"metal"` depending on export settings
+    * Principled BSDF -> `"principled"` (darts' Disney BSDF). The exporter warns about inputs that the Disney BSDF doesn't have, wraps the material in an `"add"` with an `"emission"` if the emission strength isn't zero, and in a `"mix"` with a `"transparent"` material if the alpha is below 1.
+    * Transparent BSDF -> `"transparent"`
     * Mix Shader -> `"mix"`, supports scalar blend factors as well as Fresnel blends
-  * Additionally, for all of the above materials, if a normal map is specified in the shader, the exporter will wrap the material inside a darts `"normal map"` material
-  * Textures are supported for many of the parameters of the above shaders, and written to a `textures/` subdirectory
+    * Add Shader -> `"add"`
+  * Additionally, for all of the above materials, if a normal map or bump map is specified in the shader, the exporter will wrap the material inside a darts `"normal map"` or `"bump map"` material
+  * Textures are supported for many of the parameters of the above shaders. The exporter converts image, environment, checker, brick, gradient, noise, voronoi, wave and white noise textures, and the Mapping, Texture Coordinate, UV Map, Color Attribute, Math, Mix, Clamp, Color Ramp, Separate Color, Separate XYZ, Fresnel, Layer Weight, Blackbody, Wavelength, Wireframe and Light Path nodes. Noise textures use the fBM type, and Musgrave textures aren't supported.
+  * Image files are copied to a `textures/` subdirectory. A packed or generated image is written as a new file, and an image in a color space other than sRGB or linear is converted to a linear OpenEXR file.
+* Volumes:
+  * Volume Scatter, Volume Absorption and Principled Volume shaders become a `"homogeneous"` medium with the same coefficients as in Cycles
+  * Volume objects become a cube with a `"nanovdb"` medium. The exporter copies the OpenVDB file into a `volumes/` subdirectory, and the scene refers to a `.nvdb` file of the same name, which you need to create from it with NanoVDB's conversion tool.
 * Surfaces:
   * All meshes, fonts, metaballs, and NURBS surfaces are exported as OBJ meshes into a `meshes/` subdirectory
   * Options to write out UVs, normals, and apply modifiers (like subdivision surfaces)
-  * Objects can be exported as a single OBJ file for the whole scene, or split into separate OBJ files per Blender object. Darts supports multiple materials for different faces of a single mesh (for each OBJ material, Darts looks for a Darts material with the same name, otherwise it uses the material set for the entire mesh).
+  * Objects can be exported as a single OBJ file for the whole scene, or split into separate OBJ files per Blender object (the default). Darts supports multiple materials for different faces of a single mesh (for each OBJ material, Darts looks for a Darts material with the same name, otherwise it uses the material set for the entire mesh).
   * Can disable mesh and/or texture output. If nothing about the geometry changes (e.g. only camera or material parameters), this can considerably speed up export.
 * Lights:
-  * All Blender lights are converted to corresponding Darts lights:
+  * All Blender lights are converted to corresponding Darts lights, with the same power as in Cycles:
     * Point -> `"point light"`
     * Sun -> `"sun light"`
     * Spot -> `"spot light"`
-    * Area -> `"quad"`, `"sphere"`, or `"disk"` (depending on the light shape) with an emissive `"emission"` material (note that these will be visible by rays in Darts, even though they are invisible "geometry" in Blender)
+    * Area -> `"quad"` or `"disk"` (depending on the light shape) with an emissive `"emission"` material (note that these will be visible by rays in Darts, even though they are invisible "geometry" in Blender)
 
 ## Installation
 
 - Create a `.zip` file of this directory (In GitHub use **Code** -> **Download ZIP**)
-- If you are using Blender >= 4.2, just drag the zip file onto Blender to install. For older versions go to **Edit** -> **Preferences** -> **Add-ons** -> **Install from Disk...**.
+- Drag the zip file onto Blender to install it.
 - After the plugin is installed, it has to be activated by clicking the checkbox next to it in the Add-ons menu.
 
 ### Requirements
 
-* `Blender >= 2.93`
-* We recommend Blender >= 4.2
+* `Blender >= 4.2`

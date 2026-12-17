@@ -35,10 +35,10 @@ This add-on provides support for exporting a Blender scene as a Darts `.json` sc
   * Can disable mesh and/or texture output. If nothing about the geometry changes (e.g. only camera or material parameters), this can considerably speed up export.
 * Lights:
   * All Blender lights are converted to corresponding Darts lights, with the same power as in Cycles:
-    * Point -> `"point light"`
+    * Point -> `"point light"`, with the light's radius and its Soft Falloff option (a disk that faces the receiver, or a sphere if the option is off)
     * Sun -> `"sun light"`
-    * Spot -> `"spot light"`
-    * Area -> `"quad"` or `"disk"` (depending on the light shape) with an emissive `"emission"` material (note that these will be visible by rays in Darts, even though they are invisible "geometry" in Blender)
+    * Spot -> `"spot light"`, with the radius and Soft Falloff option as for point lights
+    * Area -> `"quad"` or `"disk"` (depending on the light shape) with an emissive `"emission"` material (note that in Darts these are real surfaces, which the camera sees and which cast shadows, while Cycles hides lights from the camera and lets other light pass through them)
 
 ## Installation
 

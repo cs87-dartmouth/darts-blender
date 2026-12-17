@@ -83,6 +83,7 @@ def convert_point_light(ctx, b_light):
 
     params = {"type": "point light"}
     params["radius"] = b_light.data.shadow_soft_size
+    params["soft falloff"] = b_light.data.use_soft_falloff
     params["transform"] = ctx.transform_matrix(b_light.matrix_world)
     params["power"] = ctx.color(
         conv_fac * b_light.data.energy * b_light.data.color * exposure

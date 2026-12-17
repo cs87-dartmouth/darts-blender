@@ -247,6 +247,9 @@ class SceneWriter:
 
         if self.integrator != "none":
             params["integrator"] = {"type": self.integrator}
+            # Cycles' Filter Glossy applies to the integrators that trace light paths
+            if self.integrator not in ("normals", "ambient occlusion"):
+                params["integrator"]["filter glossy"] = self.context.scene.cycles.blur_glossy
 
         background = self.convert_background()
         if background is not None:

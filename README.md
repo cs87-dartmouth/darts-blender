@@ -10,6 +10,7 @@ This add-on provides support for exporting a Blender scene as a Darts `.json` sc
   * When the option to convert the background is off, or the world doesn't use nodes, the background is the world's viewport color. A scene without a world doesn't get a `"background"`, so darts renders a black background, as Cycles does.
 * Integrator:
   * Optionally sets an `"integrator"` depending on export settings: `"normals"`, `"ambient occlusion"`, `"path tracer mats"`, `"path tracer nee"`, `"path tracer mis"` (the default), `"volume path tracer mis"` or `"photon mapper"`
+  * For every integrator except `"normals"` and `"ambient occlusion"`, writes the Cycles "Filter Glossy" value as `"filter glossy"`
 * Sampler:
   * Optionally sets an `"sampler"` depending on export settings. Sets the number of samples according to the Cycles Render "Max samples" field
 * Materials:

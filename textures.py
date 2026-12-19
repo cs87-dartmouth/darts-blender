@@ -395,6 +395,15 @@ def convert_voronoi_texture_node(ctx, out_socket):
     if params["feature"] == "smooth f1":
         params["smoothness"] = convert_texture_node(ctx, node.inputs["Smoothness"])
 
+    if params["distance"] == "minkowski" and dims != 1:
+        params["exponent"] = convert_texture_node(ctx, node.inputs["Exponent"])
+
+    if params["feature"] in ("f1", "f2", "smooth f1", "distance to edge"):
+        params["detail"] = convert_texture_node(ctx, node.inputs["Detail"])
+        params["roughness"] = convert_texture_node(ctx, node.inputs["Roughness"])
+        params["lacunarity"] = convert_texture_node(ctx, node.inputs["Lacunarity"])
+        params["normalize"] = node.normalize
+
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
 

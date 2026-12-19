@@ -334,11 +334,13 @@ def convert_noise_texture_node(ctx, out_socket):
         return ctx.color(0.5)
 
     node = out_socket.node
-    if node.noise_type != "FBM":
-        ctx.report(
-            {"WARNING"},
-            f"{node.name}: Darts only supports fBM noise. Exporting the {node.noise_type} noise type as fBM.",
-        )
+    noise_types = {
+        "FBM": "fbm",
+        "MULTIFRACTAL": "multifractal",
+        "HYBRID_MULTIFRACTAL": "hybrid multifractal",
+        "RIDGED_MULTIFRACTAL": "ridged multifractal",
+        "HETERO_TERRAIN": "hetero terrain",
+    }
     dimensions = {"1D": 1, "2D": 2, "3D": 3, "4D": 4}
     dims = dimensions[node.noise_dimensions]
     params = {
@@ -352,6 +354,13 @@ def convert_noise_texture_node(ctx, out_socket):
         "normalize": node.normalize,
         "output": "float" if out_socket.identifier == "Fac" else "color",
     }
+
+    if node.noise_type != "FBM":
+        params["noise type"] = noise_types[node.noise_type]
+    if node.noise_type in ("HYBRID_MULTIFRACTAL", "RIDGED_MULTIFRACTAL", "HETERO_TERRAIN"):
+        params["offset"] = convert_texture_node(ctx, node.inputs["Offset"])
+    if node.noise_type in ("HYBRID_MULTIFRACTAL", "RIDGED_MULTIFRACTAL"):
+        params["gain"] = convert_texture_node(ctx, node.inputs["Gain"])
 
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])

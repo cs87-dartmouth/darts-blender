@@ -325,6 +325,29 @@ def convert_white_noise_texture_node(ctx, out_socket):
     return params
 
 
+def convert_gabor_texture_node(ctx, out_socket):
+    """
+    Python API: https://docs.blender.org/api/latest/bpy.types.ShaderNodeTexGabor.html
+    User docs: https://docs.blender.org/manual/en/latest/render/shader_nodes/textures/gabor.html
+    """
+    node = out_socket.node
+    dims = 2 if node.gabor_type == "2D" else 3
+    params = {
+        "type": "gabor",
+        "scale": convert_texture_node(ctx, node.inputs["Scale"]),
+        "frequency": convert_texture_node(ctx, node.inputs["Frequency"]),
+        "anisotropy": convert_texture_node(ctx, node.inputs["Anisotropy"]),
+        "orientation": convert_texture_node(ctx, node.inputs[f"Orientation {dims}D"]),
+        "dimensions": dims,
+        "output": out_socket.identifier.lower(),
+    }
+
+    if node.inputs["Vector"].is_linked:
+        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+
+    return params
+
+
 def convert_noise_texture_node(ctx, out_socket):
     """
     Python API: https://docs.blender.org/api/latest/bpy.types.ShaderNodeTexNoise.html
@@ -795,6 +818,7 @@ def convert_texture_node(ctx, socket):
         "ShaderNodeTexCoord": convert_coord_texture_node,
         "ShaderNodeUVMap": convert_uv_map_node,
         "ShaderNodeTexEnvironment": convert_environment_texture_node,
+        "ShaderNodeTexGabor": convert_gabor_texture_node,
         "ShaderNodeMapping": convert_mapping_node,
         "ShaderNodeFresnel": convert_fresnel_node,
         "ShaderNodeTexImage": convert_image_texture_node,

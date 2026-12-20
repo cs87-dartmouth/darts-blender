@@ -53,12 +53,10 @@ def export(ctx, b_scene):
     direction = b_camera.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))
     loc = b_camera.matrix_world.to_translation()
 
-    # set the values and return
-    params["transform"] = {
-        "from": list(loc),
-        "up": list(up),
-        "at": list(loc + direction)
-    }
+    # darts orbits its window around "at". We put it at the focus distance with depth of field, and otherwise at the
+    # depth of the world origin along the view direction, or one unit away if the origin is behind the camera.
+    origin_depth = direction.dot(-loc)
+    at_distance = origin_depth if origin_depth > 0 else 1.0
 
     if b_camera.data.dof.use_dof:
         # f/# = f / D (where f is the local length and D is the aperture diameter).
@@ -76,6 +74,14 @@ def export(ctx, b_scene):
                 b_camera.data.dof.focus_object.matrix_world.to_translation() - loc))
         else:
             params["focus distance"] = b_camera.data.dof.focus_distance
+        if params["focus distance"] > 0:
+            at_distance = params["focus distance"]
+
+    params["transform"] = {
+        "from": list(loc),
+        "up": list(up),
+        "at": list(loc + direction * at_distance)
+    }
 
     if ctx.world_medium:
         params["medium"] = ctx.world_medium["name"]

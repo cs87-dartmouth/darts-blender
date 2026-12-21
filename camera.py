@@ -52,6 +52,11 @@ def export(ctx, b_scene):
     up = b_camera.matrix_world.to_quaternion() @ Vector((0.0, 1.0, 0.0))
     direction = b_camera.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))
     loc = b_camera.matrix_world.to_translation()
+    # darts orbits its window around the up direction. For an upright camera without roll, whose right direction is
+    # horizontal, we write the world's up direction, which gives the same image and orbits like Blender's viewport.
+    right = b_camera.matrix_world.to_quaternion() @ Vector((1.0, 0.0, 0.0))
+    if abs(right.z) < 1e-4 and up.z > 0:
+        up = Vector((0.0, 0.0, 1.0))
 
     # darts orbits its window around "at". We put it at the focus distance with depth of field, and otherwise at the
     # depth of the world origin along the view direction, or one unit away if the origin is behind the camera.

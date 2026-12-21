@@ -19,8 +19,11 @@ def convert_diffuse_material(ctx, node):
     params = {
         "type": "diffuse",
         "color": textures.convert_texture_node(ctx, node.inputs["Color"]),
-        "roughness": textures.convert_texture_node(ctx, node.inputs["Roughness"]),
     }
+    # only an Oren-Nayar diffuse material reads the roughness, so we leave out the default 0
+    roughness = node.inputs["Roughness"]
+    if roughness.is_linked or roughness.default_value != 0:
+        params["roughness"] = textures.convert_texture_node(ctx, roughness)
     return params
 
 

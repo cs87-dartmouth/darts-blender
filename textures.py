@@ -19,6 +19,19 @@ def dummy_color(ctx):
     return ctx.color([0.0, 1.0, 0.3])
 
 
+def exports_vector(ctx, socket):
+    """Returns True if the Vector input `socket` is linked to a node whose export is turned on. Otherwise the texture
+    leaves out "vector" and looks up its default point, instead of a placeholder color."""
+    if not socket.is_linked:
+        return False
+    node = ctx.follow_link(socket).links[0].from_node.bl_idname
+    if node in ("ShaderNodeTexCoord", "ShaderNodeUVMap"):
+        return ctx.enable_coord
+    if node == "ShaderNodeMapping":
+        return ctx.enable_mapping
+    return True
+
+
 def is_raw(image):
     """Returns True if Darts should read the values of the image without sRGB decoding."""
     cs = image.colorspace_settings
@@ -177,7 +190,7 @@ def convert_image_texture_node(ctx, out_socket):
     modes = {"REPEAT": "repeat", "EXTEND": "clamp", "CLIP": "black", "MIRROR": "mirror"}
     params["wrap mode x"] = params["wrap mode y"] = modes[node.extension]
 
-    if node.inputs["Vector"].is_linked:
+    if exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -205,7 +218,7 @@ def convert_environment_texture_node(ctx, out_socket):
             f"Darts only supports 'EQUIRECTANGULAR' envmaps. Ignoring {node.projection}.",
         )
 
-    if node.inputs["Vector"].is_linked:
+    if exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -229,7 +242,7 @@ def convert_checker_texture_node(ctx, out_socket):
         "color2": convert_texture_node(ctx, node.inputs["Color2"]),
     }
 
-    if node.inputs["Vector"].is_linked:
+    if exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -262,7 +275,7 @@ def convert_brick_texture_node(ctx, out_socket):
         "output": "float" if out_socket.identifier == "Fac" else "color",
     }
 
-    if node.inputs["Vector"].is_linked:
+    if exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -286,7 +299,6 @@ def convert_wave_texture_node(ctx, out_socket):
             if node.wave_type == "BANDS"
             else node.rings_direction.lower()
         ),
-        "profile": profiles[node.wave_profile],
         "scale": convert_texture_node(ctx, node.inputs["Scale"]),
         "distortion": convert_texture_node(ctx, node.inputs["Distortion"]),
         "detail": convert_texture_node(ctx, node.inputs["Detail"]),
@@ -294,8 +306,11 @@ def convert_wave_texture_node(ctx, out_socket):
         "detail roughness": convert_texture_node(ctx, node.inputs["Detail Roughness"]),
         "phase offset": convert_texture_node(ctx, node.inputs["Phase Offset"]),
     }
+    # assignment 3 requires only the sine profile, which darts uses by default
+    if node.wave_profile != "SIN":
+        params["profile"] = profiles[node.wave_profile]
 
-    if node.inputs["Vector"].is_linked:
+    if exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -319,7 +334,7 @@ def convert_white_noise_texture_node(ctx, out_socket):
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
 
-    if dims != 1 and node.inputs["Vector"].is_linked:
+    if dims != 1 and exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -342,7 +357,7 @@ def convert_gabor_texture_node(ctx, out_socket):
         "output": out_socket.identifier.lower(),
     }
 
-    if node.inputs["Vector"].is_linked:
+    if exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -372,12 +387,17 @@ def convert_noise_texture_node(ctx, out_socket):
         "detail": convert_texture_node(ctx, node.inputs["Detail"]),
         "roughness": convert_texture_node(ctx, node.inputs["Roughness"]),
         "lacunarity": convert_texture_node(ctx, node.inputs["Lacunarity"]),
-        "distortion": convert_texture_node(ctx, node.inputs["Distortion"]),
-        "dimensions": dims,
         "normalize": node.normalize,
         "output": "float" if out_socket.identifier == "Fac" else "color",
     }
 
+    # as with the noise type, we write the distortion and the dimensions only when they differ from darts' defaults,
+    # which assignment 3 doesn't require
+    distortion = node.inputs["Distortion"]
+    if distortion.is_linked or distortion.default_value != 0:
+        params["distortion"] = convert_texture_node(ctx, distortion)
+    if dims != 3:
+        params["dimensions"] = dims
     if node.noise_type != "FBM":
         params["noise type"] = noise_types[node.noise_type]
     if node.noise_type in ("HYBRID_MULTIFRACTAL", "RIDGED_MULTIFRACTAL", "HETERO_TERRAIN"):
@@ -388,7 +408,7 @@ def convert_noise_texture_node(ctx, out_socket):
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
 
-    if dims != 1 and node.inputs["Vector"].is_linked:
+    if dims != 1 and exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -430,7 +450,7 @@ def convert_voronoi_texture_node(ctx, out_socket):
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
 
-    if dims != 1 and node.inputs["Vector"].is_linked:
+    if dims != 1 and exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params
@@ -658,7 +678,7 @@ def convert_mapping_node(ctx, out_socket):
         node.inputs["Scale"].default_value,
     )
 
-    if node.inputs["Vector"].is_linked:
+    if exports_vector(ctx, node.inputs["Vector"]):
         params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
 
     return params

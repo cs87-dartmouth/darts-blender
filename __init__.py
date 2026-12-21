@@ -37,6 +37,40 @@ bl_info = {
 }
 
 
+# the texture conversion options, as the names after "enable_"
+TEXTURE_OPTIONS = (
+    "blackbody", "brick", "checker", "clamp", "color_ramp", "coord", "fresnel", "gradient", "layer_weight",
+    "mapping", "math", "mix_rgb", "mix_node", "noise", "separate", "voronoi", "wave", "wavelength", "wireframe",
+)
+# the texture nodes that the required steps of the assignments cover
+ASSIGNMENT_TEXTURES = ("checker", "noise", "wave", "fresnel")
+# the integrator of each assignment preset
+ASSIGNMENT_INTEGRATORS = {
+    "A3": "none",
+    "A4": "path tracer mats",
+    "A5": "path tracer mis",
+    "A6": "volume path tracer mis",
+}
+
+
+def apply_preset(self, context):
+    """Sets the options to the preset that self.preset names: for an assignment, only what the students' code of
+    that assignment supports; for "all", every conversion."""
+    if self.preset == "custom":
+        return
+    everything = self.preset == "all"
+    self.integrator = "path tracer mis" if everything else ASSIGNMENT_INTEGRATORS[self.preset]
+    self.sampler = "none" if self.preset == "A3" else "independent"
+    self.use_lights = everything
+    self.material_mode = "CONVERT"
+    self.glossy_mode = "rough conductor" if everything else "metal"
+    self.use_normal_maps = everything
+    self.use_bump_maps = False
+    self.enable_background = True
+    for option in TEXTURE_OPTIONS:
+        setattr(self, "enable_" + option, everything or option in ASSIGNMENT_TEXTURES)
+
+
 class DartsExporter(bpy.types.Operator, ExportHelper):
     """Export as a Darts scene"""
 
@@ -46,6 +80,20 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
     filename_ext = ".json"
     filter_glob: StringProperty(default="*.json", options={"HIDDEN"})  # type: ignore
 
+    preset: EnumProperty(
+        name="Assignment",
+        description="Sets the options below to what the code of an assignment supports",
+        items=(
+            ("custom", "Custom", "Keep the options below as they are"),
+            ("A3", "Assignment 3", "No integrator or sampler, and only the textures of assignment 3"),
+            ("A4", "Assignment 4", "The path tracer that samples materials, and the textures of assignment 3"),
+            ("A5", "Assignment 5", "The MIS path tracer, and the textures of assignment 3"),
+            ("A6", "Assignment 6", "The MIS volume path tracer, and the textures of assignment 3"),
+            ("all", "All features", "Every conversion, as the solution and a final project may use"),
+        ),
+        default="custom",
+        update=apply_preset,
+    )  # type: ignore
     verbose: BoolProperty(
         name="Verbose output",
         description="Print out extra info in Blender's Info Log",
@@ -338,7 +386,7 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
     def execute(self, context):
         from . import scene
 
-        keywords = self.as_keywords(ignore=("check_existing", "filter_glob"))
+        keywords = self.as_keywords(ignore=("check_existing", "filter_glob", "preset"))
         converter = scene.SceneWriter(context, self.report, **keywords)
         converter.write()
 
@@ -369,6 +417,7 @@ class DARTS_PT_export_include(bpy.types.Panel):
         sfile = context.space_data
         operator = sfile.active_operator
 
+        layout.prop(operator, "preset")
         layout.prop(operator, "verbose")
 
         sublayout = layout.column(heading="Limit to")

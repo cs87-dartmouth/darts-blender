@@ -309,56 +309,49 @@ def convert_add_material(ctx, node):
     }
 
 
-def wrap_with_bump_or_normal_map(ctx, node, nested):
+def convert_normal_input(ctx, node):
     """
-    Wrap the material `nested` according to the Normal input of `node`. A bump
-    node has a Normal input of its own, and darts applies the outermost wrapper
-    first, so we wrap the bump map in the normal map linked to that input.
+    Return the Darts map for the Normal input of `node`, or None if there is none.
+
+    A bump node has a Normal input of its own, which becomes the "normal" input
+    of the Darts bump map.
     """
-    if (
-        (ctx.use_normal_maps or ctx.use_bump_maps)
-        and "Normal" in node.inputs
-        and node.inputs["Normal"].is_linked
-    ):
-        n = ctx.follow_link(node.inputs["Normal"]).links[0].from_node
+    if "Normal" not in node.inputs or not node.inputs["Normal"].is_linked:
+        return None
+    if not ctx.use_normal_maps and not ctx.use_bump_maps:
+        return None
 
-        if n.bl_idname == "ShaderNodeNormalMap":
-            if not ctx.use_normal_maps:
-                return nested
+    n = ctx.follow_link(node.inputs["Normal"]).links[0].from_node
 
-            if n.space != "TANGENT":
-                raise NotImplementedError(
-                    f"Darts only supports tangent-space normal maps"
-                )
-            wrapper = {
-                "type": "normal map",
-                "normals": textures.convert_texture_node(ctx, n.inputs["Color"]),
-                "strength": textures.convert_texture_node(ctx, n.inputs["Strength"]),
-            }
-        elif n.bl_idname == "ShaderNodeBump":
-            if not ctx.use_bump_maps:
-                return wrap_with_bump_or_normal_map(ctx, n, nested)
-            wrapper = {
-                "type": "bump map",
-                "height": textures.convert_texture_node(ctx, n.inputs["Height"]),
-                "strength": textures.convert_texture_node(ctx, n.inputs["Strength"]),
-                "distance": textures.convert_texture_node(ctx, n.inputs["Distance"]),
-                "invert": n.invert,
-            }
-        else:
-            raise NotImplementedError(
-                "Only normal map and bump nodes supported for 'Normal' input"
-            )
+    if n.bl_idname == "ShaderNodeNormalMap":
+        if not ctx.use_normal_maps:
+            return None
+        if n.space != "TANGENT":
+            raise NotImplementedError("Darts only supports tangent-space normal maps")
+        return {
+            "type": "normal map",
+            "color": textures.convert_texture_node(ctx, n.inputs["Color"]),
+            "strength": textures.convert_texture_node(ctx, n.inputs["Strength"]),
+        }
 
-        if "name" in nested:
-            wrapper["name"] = nested.pop("name")
+    if n.bl_idname == "ShaderNodeBump":
+        inner = convert_normal_input(ctx, n)
+        if not ctx.use_bump_maps:
+            return inner
+        bump = {
+            "type": "bump map",
+            "height": textures.convert_texture_node(ctx, n.inputs["Height"]),
+            "strength": textures.convert_texture_node(ctx, n.inputs["Strength"]),
+            "distance": textures.convert_texture_node(ctx, n.inputs["Distance"]),
+            "invert": n.invert,
+        }
+        if inner is not None:
+            bump["normal"] = inner
+        return bump
 
-        wrapper["nested"] = nested
-
-        ctx.info(f"  Wrapping material with a '{wrapper['type']}'.")
-        return wrap_with_bump_or_normal_map(ctx, n, wrapper)
-    else:
-        return nested
+    raise NotImplementedError(
+        "Only normal map and bump nodes supported for 'Normal' input"
+    )
 
 
 def convert_volume_scatter_node(ctx, node):
@@ -510,7 +503,10 @@ def cycles_surface_to_dict(ctx, node, name=None):
             f"Node type: {node.bl_idname} is not supported in Darts"
         )
 
-    return wrap_with_bump_or_normal_map(ctx, node, params)
+    normal = convert_normal_input(ctx, node)
+    if normal is not None:
+        params["normal"] = normal
+    return params
 
 
 def uses_nodes(id):

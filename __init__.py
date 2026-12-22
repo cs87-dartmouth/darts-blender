@@ -267,12 +267,12 @@ class DartsExporter(bpy.types.Operator, ExportHelper):
     )  # type: ignore
     use_normal_maps: BoolProperty(
         name="Use normal maps",
-        description="Wraps the Darts material in a 'normal map' adapter if the Blender material has a normal map",
+        description="Exports the normal map of a Blender material as the 'normal' input of the Darts material",
         default=True,
     )  # type: ignore
     use_bump_maps: BoolProperty(
         name="Use bump maps",
-        description="Wraps the Darts material in a 'bump map' adapter if the Blender material has a bump map",
+        description="Exports the bump map of a Blender material as the 'normal' input of the Darts material",
         default=False,
     )  # type: ignore
 

@@ -310,6 +310,11 @@ def convert_add_material(ctx, node):
 
 
 def wrap_with_bump_or_normal_map(ctx, node, nested):
+    """
+    Wrap the material `nested` according to the Normal input of `node`. A bump
+    node has a Normal input of its own, and darts applies the outermost wrapper
+    first, so we wrap the bump map in the normal map linked to that input.
+    """
     if (
         (ctx.use_normal_maps or ctx.use_bump_maps)
         and "Normal" in node.inputs
@@ -328,11 +333,11 @@ def wrap_with_bump_or_normal_map(ctx, node, nested):
             wrapper = {
                 "type": "normal map",
                 "normals": textures.convert_texture_node(ctx, n.inputs["Color"]),
-                "strength": n.inputs["Strength"].default_value,
+                "strength": textures.convert_texture_node(ctx, n.inputs["Strength"]),
             }
         elif n.bl_idname == "ShaderNodeBump":
             if not ctx.use_bump_maps:
-                return nested
+                return wrap_with_bump_or_normal_map(ctx, n, nested)
             wrapper = {
                 "type": "bump map",
                 "height": textures.convert_texture_node(ctx, n.inputs["Height"]),
@@ -351,7 +356,7 @@ def wrap_with_bump_or_normal_map(ctx, node, nested):
         wrapper["nested"] = nested
 
         ctx.info(f"  Wrapping material with a '{wrapper['type']}'.")
-        return wrapper
+        return wrap_with_bump_or_normal_map(ctx, n, wrapper)
     else:
         return nested
 

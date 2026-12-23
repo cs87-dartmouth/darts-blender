@@ -20,8 +20,7 @@ def dummy_color(ctx):
 
 
 def exports_vector(ctx, socket):
-    """Returns True if the Vector input `socket` is linked to a node whose export is turned on. Otherwise the texture
-    leaves out "vector" and looks up its default point, instead of a placeholder color."""
+    """Returns True if the Vector input `socket` is linked to a node whose export is turned on."""
     if not socket.is_linked:
         return False
     node = ctx.follow_link(socket).links[0].from_node.bl_idname
@@ -30,6 +29,45 @@ def exports_vector(ctx, socket):
     if node == "ShaderNodeMapping":
         return ctx.enable_mapping
     return True
+
+
+def add_vector(ctx, node, params):
+    """Adds the "vector" of a procedural texture to params. Without a "vector", Darts looks up the texture at the hit
+    point in world space, but Cycles uses generated coordinates if the Vector input isn't linked. If the export of
+    coordinates is turned off, we leave out the "vector" and warn about nodes that look different in Cycles."""
+    socket = node.inputs["Vector"]
+    if exports_vector(ctx, socket):
+        params["vector"] = convert_texture_node(ctx, socket)
+    elif ctx.enable_coord and not socket.is_linked:
+        params["vector"] = {"type": "coord", "coordinate": "generated"}
+    elif not looks_up_world_space(ctx, socket):
+        ctx.report(
+            {"WARNING"},
+            f"'{node.name}' will look different in Cycles, because your Darts code looks it up in world space. "
+            "To match, link its Vector input to the Object output of a Texture Coordinate node, and keep the object "
+            "at the origin without rotation or scaling.",
+        )
+
+
+def looks_up_world_space(ctx, socket):
+    """Returns True if Cycles looks up the Vector input `socket` at the hit point in world space: the input is linked
+    to object coordinates, and the objects with the current material are at the origin, unrotated and unscaled."""
+    socket = ctx.follow_link(socket)
+    if not socket.is_linked:
+        return False
+    link = socket.links[0]
+    if link.from_node.bl_idname != "ShaderNodeTexCoord" or link.from_socket.identifier != "Object":
+        return False
+    return link.from_node.object is None and all(
+        is_identity(o.matrix_world)
+        for o in bpy.context.scene.objects
+        if any(s.material and s.material.node_tree == socket.id_data for s in o.material_slots)
+    )
+
+
+def is_identity(matrix):
+    """Returns True if the 4x4 matrix is the identity, up to rounding."""
+    return all(abs(matrix[i][j] - (i == j)) < 1e-4 for i in range(4) for j in range(4))
 
 
 def is_raw(image):
@@ -242,8 +280,7 @@ def convert_checker_texture_node(ctx, out_socket):
         "color2": convert_texture_node(ctx, node.inputs["Color2"]),
     }
 
-    if exports_vector(ctx, node.inputs["Vector"]):
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+    add_vector(ctx, node, params)
 
     return params
 
@@ -275,8 +312,7 @@ def convert_brick_texture_node(ctx, out_socket):
         "output": "float" if out_socket.identifier == "Fac" else "color",
     }
 
-    if exports_vector(ctx, node.inputs["Vector"]):
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+    add_vector(ctx, node, params)
 
     return params
 
@@ -310,8 +346,7 @@ def convert_wave_texture_node(ctx, out_socket):
     if node.wave_profile != "SIN":
         params["profile"] = profiles[node.wave_profile]
 
-    if exports_vector(ctx, node.inputs["Vector"]):
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+    add_vector(ctx, node, params)
 
     return params
 
@@ -334,8 +369,8 @@ def convert_white_noise_texture_node(ctx, out_socket):
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
 
-    if dims != 1 and exports_vector(ctx, node.inputs["Vector"]):
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+    if dims != 1:
+        add_vector(ctx, node, params)
 
     return params
 
@@ -357,8 +392,7 @@ def convert_gabor_texture_node(ctx, out_socket):
         "output": out_socket.identifier.lower(),
     }
 
-    if exports_vector(ctx, node.inputs["Vector"]):
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+    add_vector(ctx, node, params)
 
     return params
 
@@ -408,8 +442,8 @@ def convert_noise_texture_node(ctx, out_socket):
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
 
-    if dims != 1 and exports_vector(ctx, node.inputs["Vector"]):
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+    if dims != 1:
+        add_vector(ctx, node, params)
 
     return params
 
@@ -450,8 +484,8 @@ def convert_voronoi_texture_node(ctx, out_socket):
     if dims == 1 or dims == 4:
         params["w"] = convert_texture_node(ctx, node.inputs["W"])
 
-    if dims != 1 and exports_vector(ctx, node.inputs["Vector"]):
-        params["vector"] = convert_texture_node(ctx, node.inputs["Vector"])
+    if dims != 1:
+        add_vector(ctx, node, params)
 
     return params
 

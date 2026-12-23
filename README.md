@@ -25,6 +25,7 @@ This add-on provides support for exporting a Blender scene as a Darts `.json` sc
     * Add Shader -> `"add"`
   * Additionally, for all of the above materials, if a normal map or bump map is specified in the shader, the exporter writes it as a darts `"normal map"` or `"bump map"` in the `"normal"` input of the material
   * Textures are supported for many of the parameters of the above shaders. The exporter converts image, environment, checker, brick, gradient, noise, voronoi, wave and white noise textures, and the Mapping, Texture Coordinate, UV Map, Color Attribute, Math, Mix, Clamp, Color Ramp, Separate Color, Separate XYZ, Fresnel, Layer Weight, Blackbody, Wavelength, Wireframe and Light Path nodes. Noise textures use the fBM type, and Musgrave textures aren't supported.
+  * If nothing is linked to the Vector input of a procedural texture, the exporter writes the generated coordinates that Cycles uses. If "Coord texture" is turned off, as in the Assignment 3 preset, Darts looks up these textures in world space, and the exporter warns about the ones that look different in Cycles.
   * Image files are copied to a `textures/` subdirectory. A packed or generated image is written as a new file, and an image in a color space other than sRGB or linear is converted to a linear OpenEXR file.
 * Volumes:
   * Volume Scatter, Volume Absorption and Principled Volume shaders become a `"homogeneous"` medium with the same coefficients as in Cycles

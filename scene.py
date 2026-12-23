@@ -104,6 +104,8 @@ class SceneWriter:
 
         self.filepath = filepath
         self.directory = os.path.dirname(filepath)
+        # each scene has its own folder, since objects of different scenes in one directory often share a name
+        self.mesh_folder = "meshes/" + os.path.splitext(os.path.basename(filepath))[0]
         self.already_exported = {}
         self.world_medium = None
 

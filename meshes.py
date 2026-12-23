@@ -3,9 +3,9 @@ import bpy
 import numpy as np
 
 def write_obj(ctx, obj_name, apply_transform):
-    """Export meshes to "meshes/" and then point to them in the scene file"""
+    """Export meshes to the scene's mesh folder and then point to them in the scene file"""
 
-    relative_path = os.path.join("meshes", obj_name + ".obj")
+    relative_path = f"{ctx.mesh_folder}/{obj_name}.obj"
 
     # skip if we've already exported this object
     obj_id = f"obj-{relative_path}"
@@ -37,7 +37,7 @@ def write_obj(ctx, obj_name, apply_transform):
     obj_params = {
         "type": "mesh",
         "name": obj_name,
-        "filename": f"meshes/{obj_name}.obj",
+        "filename": relative_path,
         "material": "default",
     }
 
@@ -65,8 +65,7 @@ def write_meshes(ctx, meshes, obj_name, apply_transform=True):
     return obj_json
 
 def export(ctx, meshable_objects):
-    if not os.path.exists(ctx.directory + "/meshes"):
-        os.makedirs(ctx.directory + "/meshes")
+    os.makedirs(os.path.join(ctx.directory, ctx.mesh_folder), exist_ok=True)
 
     surfaces_json = []
     

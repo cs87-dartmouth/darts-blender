@@ -1,4 +1,3 @@
-import os
 import bpy
 import numpy as np
 import math
@@ -232,9 +231,6 @@ def convert_nurbs_to_native_format(ctx, nurb):
 
 
 def export(ctx, nurbs):
-    if not os.path.exists(ctx.directory + "/meshes"):
-        os.makedirs(ctx.directory + "/meshes")
-
     surfaces_json = []
 
     for nurb in nurbs:

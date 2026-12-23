@@ -1,6 +1,6 @@
 # Darts Blender Add-on
 
-This add-on provides support for exporting a Blender scene as a Darts `.json` scene file with meshes saved as OBJ files in a `meshes` subdirectory and textures in a `textures` subdirectory. The plugin is primarily useful for converting blender objects and positioning the camera, though it does provide rudimentary support for converting some Blender materials to Darts materials.
+This add-on provides support for exporting a Blender scene as a Darts `.json` scene file with meshes saved as OBJ files in a `meshes/<scene name>` subdirectory and textures in a `textures` subdirectory. The plugin is primarily useful for converting blender objects and positioning the camera, though it does provide rudimentary support for converting some Blender materials to Darts materials.
 
 ## Features:
 * Camera:
@@ -30,7 +30,7 @@ This add-on provides support for exporting a Blender scene as a Darts `.json` sc
   * Volume Scatter, Volume Absorption and Principled Volume shaders become a `"homogeneous"` medium with the same coefficients as in Cycles
   * Volume objects become a cube with a `"nanovdb"` medium. The exporter converts the density grid of the OpenVDB file into a NanoVDB file (`.nvdb`) in a `volumes/` subdirectory. Only float grids of fog volumes are supported.
 * Surfaces:
-  * All meshes, fonts, metaballs, and NURBS surfaces are exported as OBJ meshes into a `meshes/` subdirectory
+  * All meshes, fonts, metaballs, and NURBS surfaces are exported as OBJ meshes into a `meshes/<scene name>/` subdirectory, so scenes in the same directory don't overwrite each other's meshes
   * Options to write out UVs, normals, and apply modifiers (like subdivision surfaces)
   * Objects can be exported as a single OBJ file for the whole scene, or split into separate OBJ files per Blender object (the default). Darts supports multiple materials for different faces of a single mesh (for each OBJ material, Darts looks for a Darts material with the same name, otherwise it uses the material set for the entire mesh).
   * Can disable mesh and/or texture output. If nothing about the geometry changes (e.g. only camera or material parameters), this can considerably speed up export.
